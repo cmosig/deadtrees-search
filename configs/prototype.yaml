@@ -22,3 +22,4 @@ index:
 search:
     top_k: 5
     per_orthophoto_max: 4
+    preview_size: 256 # max edge in pixels for patch preview images

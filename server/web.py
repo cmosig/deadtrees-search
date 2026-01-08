@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import base64
 import io
+import math
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -12,6 +13,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 import rasterio
 from PIL import Image
+from rasterio.enums import Resampling
 from rasterio.windows import Window
 
 from deadtrees_search.config import load_config
@@ -59,7 +61,7 @@ def render_html(query: str, results):
     return "\n".join(body).encode("utf-8")
 
 
-def load_patch_image(row: dict, patch_size: int = 512) -> str:
+def load_patch_image(row: dict, preview_size: int = 256) -> str:
     """
     Load the patch window as a base64 PNG string.
     """
@@ -70,8 +72,21 @@ def load_patch_image(row: dict, patch_size: int = 512) -> str:
     try:
         with rasterio.open(path) as src:
             bands = [1, 2, 3] if src.count >= 3 else [1]
-            window = Window(x0, y0, x1 - x0, y1 - y0)
-            data = src.read(indexes=bands, window=window, masked=True)
+            w = x1 - x0
+            h = y1 - y0
+            scale = max(w, h) / max(preview_size, 1)
+            factor = max(1, int(math.ceil(scale)))
+            out_w = max(1, w // factor)
+            out_h = max(1, h // factor)
+
+            window = Window(x0, y0, w, h)
+            data = src.read(
+                indexes=bands,
+                window=window,
+                out_shape=(len(bands), out_h, out_w),
+                resampling=Resampling.bilinear,
+                masked=True,
+            )
             arr = np.where(data.mask, 0, data.data)
             arr = np.moveaxis(arr, 0, -1)
             arr = np.clip(arr, 0, 255).astype(np.uint8)
@@ -102,7 +117,9 @@ class SearchHandler(BaseHTTPRequestHandler):
             # attach previews for each patch row
             for _, info in results:
                 for prow in info["rows"]:
-                    prow["_preview_b64"] = load_patch_image(prow)
+                    prow["_preview_b64"] = load_patch_image(
+                        prow, preview_size=self.server.preview_size
+                    )
 
         html = render_html(query, results)
         self.send_response(200)
@@ -121,6 +138,7 @@ def run_server(cfg_path: str, device_id: int, host: str, port: int):
     bundle, index, metadata = load_resources(cfg, device_id=device_id)
     top_k = int(cfg["search"]["top_k"])
     per_ortho_max = int(cfg["search"].get("per_orthophoto_max", top_k))
+    preview_size = int(cfg["search"].get("preview_size", 256))
 
     server = HTTPServer((host, port), SearchHandler)
     server.bundle = bundle
@@ -128,6 +146,7 @@ def run_server(cfg_path: str, device_id: int, host: str, port: int):
     server.metadata = metadata
     server.top_k = top_k
     server.per_ortho_max = per_ortho_max
+    server.preview_size = preview_size
 
     print(f"[server] Listening on http://{host}:{port}")
     print("[server] Press Ctrl+C to stop.")
