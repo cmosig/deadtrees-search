@@ -8,6 +8,7 @@ from typing import List
 
 import faiss
 import numpy as np
+from tqdm import tqdm
 
 from deadtrees_search.config import ensure_dir, load_config
 
@@ -15,7 +16,7 @@ from deadtrees_search.config import ensure_dir, load_config
 def load_embeddings(root: Path, ortho_ids: List[str]):
     all_embeddings = []
     all_metadata = []
-    for oid in ortho_ids:
+    for oid in tqdm(ortho_ids, desc="load embeddings", unit="ortho"):
         ortho_dir = root / oid
         emb_path = ortho_dir / "embeddings.npy"
         meta_path = ortho_dir / "metadata.csv"

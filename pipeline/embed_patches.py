@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import List
 
 import numpy as np
+import rasterio
 import torch
+from tqdm import tqdm
 
 from deadtrees_search.config import ensure_dir, load_config
 from deadtrees_search.model import load_open_clip_model
@@ -37,6 +39,20 @@ def embed_orthophoto(
     batch_meta = []
     batch_size = int(cfg["model"].get("batch_size", 8))
 
+    # rough expected patch count (ignores nodata skips)
+    with rasterio.open(tif_path) as src:
+        width, height = src.width, src.height
+    nx = max((width - patch_size) // stride + 1, 0)
+    ny = max((height - patch_size) // stride + 1, 0)
+    total_patches = nx * ny
+
+    pbar = tqdm(
+        total=total_patches,
+        desc=f"patches {orthophoto_id}",
+        unit="patch",
+        leave=False,
+    )
+
     for idx, (img, meta) in enumerate(
         iter_patches(
             tif_path,
@@ -51,6 +67,7 @@ def embed_orthophoto(
         meta.model_id = bundle.model_id
         batch_images.append(bundle.preprocess(img))
         batch_meta.append(meta)
+        pbar.update(1)
 
         if len(batch_images) >= batch_size:
             feats = encode_batch(bundle, batch_images)
@@ -63,6 +80,8 @@ def embed_orthophoto(
         feats = encode_batch(bundle, batch_images)
         embeddings.append(feats)
         metadata_rows.extend(batch_meta)
+
+    pbar.close()
 
     if not embeddings:
         print(f"[skip] No valid patches for {orthophoto_id}")
