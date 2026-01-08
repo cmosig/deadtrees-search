@@ -155,7 +155,7 @@ def load_model(model_cfg: dict, device_id: int | None = None) -> ModelBundle:
 
 @torch.no_grad()
 def encode_texts(bundle: ModelBundle, texts: list[str]) -> torch.Tensor:
-    if bundle.provider == "open_clip":
+    if bundle.provider in {"open_clip", "remoteclip_openclip"}:
         tokens = bundle.tokenizer(texts).to(bundle.device)  # type: ignore[arg-type]
         feats = bundle.model.encode_text(tokens)
     elif bundle.provider == "hf_clip":
@@ -173,7 +173,7 @@ def encode_texts(bundle: ModelBundle, texts: list[str]) -> torch.Tensor:
 
 @torch.no_grad()
 def encode_images(bundle: ModelBundle, pil_images: List) -> torch.Tensor:
-    if bundle.provider == "open_clip":
+    if bundle.provider in {"open_clip", "remoteclip_openclip"}:
         imgs = torch.stack([bundle.preprocess(img) for img in pil_images]).to(
             bundle.device
         )
