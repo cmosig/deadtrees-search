@@ -2,72 +2,14 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import time
-from pathlib import Path
-
-import faiss
-import numpy as np
-import torch
+from typing import List
 
 from deadtrees_search.config import load_config
-from deadtrees_search.model import encode_texts, load_open_clip_model
-
-
-def load_metadata(path: Path):
-    with open(path, "r", encoding="utf-8") as f:
-        reader = list(csv.DictReader(f))
-    return reader
-
-
-def load_resources(cfg: dict, device_id: int):
-    t0 = time.time()
-    print("[init] loading model...")
-    bundle = load_open_clip_model(cfg["model"], device_id=device_id)
-    print(f"[init] model loaded in {time.time() - t0:.2f}s on device {bundle.device}")
-
-    index_path = Path(cfg["index_output_dir"]) / "index.faiss"
-    metadata_path = Path(cfg["index_output_dir"]) / "metadata.csv"
-
-    if not index_path.exists():
-        raise FileNotFoundError(f"Index not found: {index_path}")
-    if not metadata_path.exists():
-        raise FileNotFoundError(f"Metadata not found: {metadata_path}")
-
-    t_load = time.time()
-    print("[init] loading index and metadata...")
-    metadata = load_metadata(metadata_path)
-    index = faiss.read_index(str(index_path))
-    print(
-        f"[init] index+metadata loaded in {time.time() - t_load:.2f}s "
-        f"(vectors={index.ntotal}, dim={index.d})"
-    )
-    return bundle, index, metadata
-
-
-def search_with_resources(query: str, top_k: int, bundle, index, metadata):
-    t_enc = time.time()
-    text_feat = encode_texts(bundle, [query]).cpu().numpy().astype(np.float32)
-    print(f"[search] text encoded in {time.time() - t_enc:.2f}s")
-
-    t_search = time.time()
-    scores, ids = index.search(text_feat, min(max(top_k * 10, top_k), index.ntotal))
-    print(f"[search] ANN search in {time.time() - t_search:.4f}s")
-
-    agg = {}
-    for score, idx in zip(scores[0], ids[0]):
-        if idx < 0 or idx >= len(metadata):
-            continue
-        row = metadata[idx]
-        oid = row["orthophoto_id"]
-        if oid not in agg or score > agg[oid]["score"]:
-            agg[oid] = {
-                "score": float(score),
-                "patch_id": row["patch_id"],
-                "coords": (row["x0"], row["y0"], row["x1"], row["y1"]),
-            }
-    ranked = sorted(agg.items(), key=lambda kv: kv[1]["score"], reverse=True)[:top_k]
-    return ranked
+from deadtrees_search.searcher import (
+    load_resources,
+    search_with_resources,
+)
 
 
 def parse_args():
@@ -199,9 +141,10 @@ def run_query(query: str, top_k: int, bundle, index, metadata):
         return
     print(f"Top {len(results)} orthophotos for query: {query!r}")
     for rank, (oid, info) in enumerate(results, start=1):
-        x0, y0, x1, y1 = info["coords"]
+        row = info["row"]
+        x0, y0, x1, y1 = row["x0"], row["y0"], row["x1"], row["y1"]
         print(
-            f"{rank}. {oid} score={info['score']:.4f} patch={info['patch_id']} "
+            f"{rank}. {oid} score={info['score']:.4f} patch={row['patch_id']} "
             f"bbox=({x0},{y0})-({x1},{y1})"
         )
 
