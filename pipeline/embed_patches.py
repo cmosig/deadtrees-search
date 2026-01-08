@@ -156,10 +156,9 @@ def main():
     bundle = load_open_clip_model(cfg["model"], device_id=args.device_id)
 
     orthos = cfg["orthophoto_subset"]
-    if args.limit is not None:
-        orthos = orthos[: args.limit]
     data_root = Path(cfg["data_root"])
 
+    processed = 0
     for name in orthos:
         tif_path = data_root / name
         if not tif_path.exists():
@@ -170,6 +169,8 @@ def main():
         if args.skip_existing and (out_dir / "embeddings.npy").exists():
             print(f"[skip] embeddings already exist for {ortho_id}")
             continue
+        if args.limit is not None and processed >= args.limit:
+            break
         embed_orthophoto(
             tif_path=tif_path,
             orthophoto_id=ortho_id,
@@ -178,6 +179,7 @@ def main():
             device_id=args.device_id,
             output_dir=output_dir,
         )
+        processed += 1
 
 
 if __name__ == "__main__":
