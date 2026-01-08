@@ -26,8 +26,11 @@ class PatchMetadata:
 def iter_patches(
     tif_path: Path,
     orthophoto_id: str,
-    patch_size: int,
-    stride: int,
+    window_w: int,
+    window_h: int,
+    stride_w: int,
+    stride_h: int,
+    out_size: int,
     epsg: str,
     nodata_threshold: float,
 ) -> Iterator[Tuple[Image.Image, PatchMetadata]]:
@@ -39,10 +42,19 @@ def iter_patches(
         width, height = src.width, src.height
         band_indexes = [1, 2, 3] if src.count >= 3 else list(range(1, src.count + 1))
 
-        for y in range(0, height - patch_size + 1, stride):
-            for x in range(0, width - patch_size + 1, stride):
-                window = Window(x, y, patch_size, patch_size)
-                data = src.read(indexes=band_indexes, window=window, masked=True)
+        for y in range(0, height - window_h + 1, stride_h):
+            for x in range(0, width - window_w + 1, stride_w):
+                window = Window(x, y, window_w, window_h)
+                data = src.read(
+                    indexes=band_indexes,
+                    window=window,
+                    masked=True,
+                    out_shape=(
+                        len(band_indexes),
+                        out_size,
+                        out_size,
+                    ),
+                )
 
                 nodata_fraction = float(np.mean(np.all(data.mask, axis=0)))
                 if nodata_fraction > nodata_threshold:
@@ -59,8 +71,8 @@ def iter_patches(
                     orthophoto_id=orthophoto_id,
                     x0=int(x),
                     y0=int(y),
-                    x1=int(x + patch_size),
-                    y1=int(y + patch_size),
+                    x1=int(x + window_w),
+                    y1=int(y + window_h),
                     epsg=epsg,
                     model_id="",
                     file_path=str(tif_path),

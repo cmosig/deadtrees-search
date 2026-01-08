@@ -26,6 +26,8 @@ def embed_orthophoto(
 ):
     patch_size = int(cfg["patch"]["size"])
     stride = int(cfg["patch"]["stride"])
+    gsd_cm = cfg["patch"].get("gsd_cm")
+    target_gsd_m = gsd_cm / 100 if gsd_cm else None
     nodata_threshold = float(cfg["patch"]["nodata_threshold"])
     epsg = cfg["patch"]["epsg"]
 
@@ -39,11 +41,22 @@ def embed_orthophoto(
     batch_meta = []
     batch_size = int(cfg["model"].get("batch_size", 8))
 
-    # rough expected patch count (ignores nodata skips)
+    # rough expected patch count (ignores nodata skips) and compute window/stride
     with rasterio.open(tif_path) as src:
         width, height = src.width, src.height
-    nx = max((width - patch_size) // stride + 1, 0)
-    ny = max((height - patch_size) // stride + 1, 0)
+        resx, resy = src.res
+
+    if target_gsd_m:
+        window_w = max(1, int(round(patch_size * target_gsd_m / resx)))
+        window_h = max(1, int(round(patch_size * target_gsd_m / resy)))
+        stride_w = max(1, int(round(stride * target_gsd_m / resx)))
+        stride_h = max(1, int(round(stride * target_gsd_m / resy)))
+    else:
+        window_w = window_h = patch_size
+        stride_w = stride_h = stride
+
+    nx = max((width - window_w) // stride_w + 1, 0)
+    ny = max((height - window_h) // stride_h + 1, 0)
     total_patches = nx * ny
 
     pbar = tqdm(
@@ -57,8 +70,11 @@ def embed_orthophoto(
         iter_patches(
             tif_path,
             orthophoto_id=orthophoto_id,
-            patch_size=patch_size,
-            stride=stride,
+            window_w=window_w,
+            window_h=window_h,
+            stride_w=stride_w,
+            stride_h=stride_h,
+            out_size=patch_size,
             epsg=epsg,
             nodata_threshold=nodata_threshold,
         )

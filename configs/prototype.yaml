@@ -7,6 +7,7 @@ patch:
     stride: 512
     nodata_threshold: 0.5 # skip if >50% nodata in patch
     epsg: EPSG:3857
+    gsd_cm: 10 # target ground sampling distance (centimeters per pixel); set null to use native
 model:
     name: ViT-H-14
     pretrained: laion2b_s32b_b79k
