@@ -140,6 +140,11 @@ def parse_args():
         default=None,
         help="Only embed the first N orthophotos from the subset list.",
     )
+    ap.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="Skip orthophotos that already have embeddings.npy in the output dir.",
+    )
     return ap.parse_args()
 
 
@@ -160,9 +165,14 @@ def main():
         if not tif_path.exists():
             print(f"[warn] missing file: {tif_path}")
             continue
+        ortho_id = tif_path.stem
+        out_dir = output_dir / ortho_id
+        if args.skip_existing and (out_dir / "embeddings.npy").exists():
+            print(f"[skip] embeddings already exist for {ortho_id}")
+            continue
         embed_orthophoto(
             tif_path=tif_path,
-            orthophoto_id=tif_path.stem,
+            orthophoto_id=ortho_id,
             cfg=cfg,
             bundle=bundle,
             device_id=args.device_id,
