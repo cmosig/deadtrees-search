@@ -1,12 +1,7 @@
 data_root: /net/data_ssd/tree_mortality_orthophotos/deadtreesintegrated/orthophotos_cog
 embedding_output_dir: /scratch/cmosig/deadtrees_cog_embeddings
 index_output_dir: /scratch/cmosig/deadtrees_cog_embeddings/indexes
-orthophoto_subset:
-    - 1000_5b3298972b6a08001185f89b.tif
-    - 1001_6539ac6c965ddd0001ee8589.tif
-    - 1002_5e4f51234f7e510007981d14.tif
-    - 1003_5d1771821d75e300053385eb.tif
-    - 1004_60ca4773eade0f00079b5826.tif
+orthophoto_subset: []
 patch:
     size: 512
     stride: 512

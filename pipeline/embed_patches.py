@@ -155,8 +155,16 @@ def main():
     output_dir = ensure_dir(cfg["embedding_output_dir"])
     bundle = load_open_clip_model(cfg["model"], device_id=args.device_id)
 
-    orthos = cfg["orthophoto_subset"]
     data_root = Path(cfg["data_root"])
+    orthos = cfg.get("orthophoto_subset") or []
+    if not orthos:
+        orthos = sorted(
+            [p.name for p in data_root.glob("*.tif")]
+            + [p.name for p in data_root.glob("*.tiff")]
+        )
+    if not orthos:
+        print(f"[warn] no .tif/.tiff files found in {data_root}")
+        return
 
     processed = 0
     for name in orthos:
