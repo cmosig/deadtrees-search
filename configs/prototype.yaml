@@ -9,17 +9,23 @@ patch:
     epsg: EPSG:3857
     gsd_cm: 10 # target ground sampling distance (centimeters per pixel); set null to use native
 models:
-    - id: openclip_vith14
-      provider: open_clip
-      name: ViT-H-14
-      pretrained: laion2b_s32b_b79k
-      device: cuda
-      batch_size: 8
-    - id: remoteclip_vitl14_openclip
-      provider: remoteclip_openclip
-      arch: ViT-L-14
-      repo_id: chendelong/RemoteCLIP
-      cache_dir: /scratch/cmosig/hf_cache
+  - id: openclip_vith14
+    provider: open_clip
+    name: ViT-H-14
+    pretrained: laion2b_s32b_b79k
+    device: cuda
+    batch_size: 8
+  - id: openclip_vitl14
+    provider: open_clip
+    name: ViT-L-14
+    pretrained: laion2b_s32b_b82k
+    device: cuda
+    batch_size: 8
+  - id: remoteclip_vitl14_openclip
+    provider: remoteclip_openclip
+    arch: ViT-L-14
+    repo_id: chendelong/RemoteCLIP
+    cache_dir: /scratch/cmosig/hf_cache
       device: cuda
       batch_size: 4
 index:
