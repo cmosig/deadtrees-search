@@ -134,6 +134,12 @@ def parse_args():
         default=2,
         help="CUDA device id to use (if device=cuda).",
     )
+    ap.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Only embed the first N orthophotos from the subset list.",
+    )
     return ap.parse_args()
 
 
@@ -145,6 +151,8 @@ def main():
     bundle = load_open_clip_model(cfg["model"], device_id=args.device_id)
 
     orthos = cfg["orthophoto_subset"]
+    if args.limit is not None:
+        orthos = orthos[: args.limit]
     data_root = Path(cfg["data_root"])
 
     for name in orthos:
