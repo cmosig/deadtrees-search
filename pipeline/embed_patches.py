@@ -12,7 +12,7 @@ import torch
 from tqdm import tqdm
 
 from deadtrees_search.config import ensure_dir, load_config
-from deadtrees_search.model import load_open_clip_model
+from deadtrees_search.model import encode_images, load_model
 from deadtrees_search.patches import PatchMetadata, iter_patches
 from pipeline import build_index as bi
 
@@ -82,7 +82,7 @@ def embed_orthophoto(
     ):
         meta.patch_id = f"{orthophoto_id}_{idx:06d}"
         meta.model_id = bundle.model_id
-        batch_images.append(bundle.preprocess(img))
+        batch_images.append(img)
         batch_meta.append(meta)
         pbar.update(1)
 
@@ -111,11 +111,7 @@ def embed_orthophoto(
 
 
 def encode_batch(bundle, batch_images: List[torch.Tensor]) -> torch.Tensor:
-    imgs = torch.stack(batch_images).to(bundle.device)
-    with torch.no_grad():
-        feats = bundle.model.encode_image(imgs)
-        feats = feats / feats.norm(dim=-1, keepdim=True)
-    return feats
+    return encode_images(bundle, batch_images)
 
 
 def write_metadata_csv(path: Path, rows: List[PatchMetadata]) -> None:
@@ -175,7 +171,7 @@ def main():
     cfg = load_config(args.config)
 
     output_dir = ensure_dir(cfg["embedding_output_dir"])
-    bundle = load_open_clip_model(cfg["model"], device_id=args.device_id)
+    bundle = load_model(cfg["model"], device_id=args.device_id)
 
     data_root = Path(cfg["data_root"])
     orthos = cfg.get("orthophoto_subset") or []

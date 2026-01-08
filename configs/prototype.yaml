@@ -9,9 +9,12 @@ patch:
     epsg: EPSG:3857
     gsd_cm: 10 # target ground sampling distance (centimeters per pixel); set null to use native
 model:
+    # provider options: open_clip | hf_clip
+    provider: open_clip
     name: ViT-H-14
     pretrained: laion2b_s32b_b79k
-    provider: open_clip
+    # for provider=hf_clip (e.g., RemoteCLIP), set hf_id:
+    # hf_id: ZiyaoLi/RemoteCLIP-Huge
     device: cuda
     batch_size: 8
 index:

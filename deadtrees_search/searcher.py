@@ -8,7 +8,7 @@ from typing import List, Tuple
 import faiss
 import numpy as np
 
-from deadtrees_search.model import encode_texts, load_open_clip_model
+from deadtrees_search.model import encode_texts, load_model
 
 
 def load_metadata(path: Path) -> List[dict]:
@@ -20,7 +20,7 @@ def load_metadata(path: Path) -> List[dict]:
 def load_resources(cfg: dict, device_id: int):
     t0 = time.time()
     print("[init] loading model...")
-    bundle = load_open_clip_model(cfg["model"], device_id=device_id)
+    bundle = load_model(cfg["model"], device_id=device_id)
     print(f"[init] model loaded in {time.time() - t0:.2f}s on device {bundle.device}")
 
     index_path = Path(cfg["index_output_dir"]) / "index.faiss"
