@@ -25,3 +25,4 @@ index:
     use_hnsw: false
 search:
     top_k: 5
+    per_orthophoto_max: 4

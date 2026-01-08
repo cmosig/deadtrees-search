@@ -62,6 +62,7 @@ def main():
     args = parse_args()
     cfg = load_config(args.config)
     top_k = args.top_k or int(cfg["search"]["top_k"])
+    per_orthophoto_max = int(cfg["search"].get("per_orthophoto_max", top_k))
 
     bundle, index, metadata = load_resources(cfg, device_id=args.device_id)
 
@@ -110,7 +111,7 @@ def main():
                     continue
                 if q.lower() in {"exit", "quit"}:
                     break
-                run_query(q, top_k, bundle, index, metadata)
+                run_query(q, top_k, per_orthophoto_max, bundle, index, metadata)
         except KeyboardInterrupt:
             print("\n[info] Keyboard interrupt; exiting.")
 
@@ -121,32 +122,38 @@ def main():
         for query in queries:
             if query.lower() in {"exit", "quit"}:
                 return
-            run_query(query, top_k, bundle, index, metadata)
+            run_query(query, top_k, per_orthophoto_max, bundle, index, metadata)
         return
 
     # Default: process initial queries then stay in prompt loop
     for query in queries:
         if query.lower() in {"exit", "quit"}:
             return
-        run_query(query, top_k, bundle, index, metadata)
+        run_query(query, top_k, per_orthophoto_max, bundle, index, metadata)
     prompt_loop()
 
 
-def run_query(query: str, top_k: int, bundle, index, metadata):
+def run_query(query: str, top_k: int, per_orthophoto_max: int, bundle, index, metadata):
     results = search_with_resources(
-        query, top_k=top_k, bundle=bundle, index=index, metadata=metadata
+        query,
+        top_k=top_k,
+        bundle=bundle,
+        index=index,
+        metadata=metadata,
+        per_orthophoto_max=per_orthophoto_max,
     )
     if not results:
         print("No results.")
         return
     print(f"Top {len(results)} orthophotos for query: {query!r}")
     for rank, (oid, info) in enumerate(results, start=1):
-        row = info["row"]
-        x0, y0, x1, y1 = row["x0"], row["y0"], row["x1"], row["y1"]
-        print(
-            f"{rank}. {oid} score={info['score']:.4f} patch={row['patch_id']} "
-            f"bbox=({x0},{y0})-({x1},{y1})"
-        )
+        print(f"{rank}. {oid} best_score={info['best_score']:.4f}")
+        for prow in info["rows"]:
+            x0, y0, x1, y1 = prow["x0"], prow["y0"], prow["x1"], prow["y1"]
+            print(
+                f"    patch={prow['patch_id']} score={prow.get('_score', 0):.4f} "
+                f"bbox=({x0},{y0})-({x1},{y1})"
+            )
 
 
 if __name__ == "__main__":
