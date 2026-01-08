@@ -124,10 +124,10 @@ def encode_images(bundle: ModelBundle, pil_images: List) -> torch.Tensor:
         feats = bundle.model.encode_image(imgs)
     elif bundle.provider == "hf_clip":
         assert bundle.processor is not None
-        enc = bundle.processor(
         enc = bundle.processor(images=pil_images, return_tensors="pt", padding=True).to(
             bundle.device
         )
+        feats = bundle.model.get_image_features(**enc)
     else:
         raise ValueError(f"Unsupported provider: {bundle.provider}")
     feats = F.normalize(feats, dim=-1)
