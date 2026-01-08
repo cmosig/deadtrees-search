@@ -15,9 +15,9 @@ models:
       pretrained: laion2b_s32b_b79k
       device: cuda
       batch_size: 8
-    - id: remoteclip_huge
+    - id: remoteclip_large
       provider: hf_clip
-      hf_id: ZiyaoLi/RemoteCLIP-Huge
+      hf_id: keremberke/remoteclip-vit-large-patch14-336
       device: cuda
       batch_size: 4
 index:
