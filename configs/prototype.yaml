@@ -15,12 +15,11 @@ models:
       pretrained: laion2b_s32b_b79k
       device: cuda
       batch_size: 8
-    # Example RemoteCLIP config (uncomment to use)
-    # - id: remoteclip_huge
-    #   provider: hf_clip
-    #   hf_id: ZiyaoLi/RemoteCLIP-Huge
-    #   device: cuda
-    #   batch_size: 4
+    - id: remoteclip_huge
+      provider: hf_clip
+      hf_id: ZiyaoLi/RemoteCLIP-Huge
+      device: cuda
+      batch_size: 4
 index:
     library: faiss
     metric: ip # use inner product with normalized vectors (cosine)
