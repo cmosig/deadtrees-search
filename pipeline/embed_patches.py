@@ -11,7 +11,7 @@ import rasterio
 import torch
 from tqdm import tqdm
 
-from deadtrees_search.config import ensure_dir, load_config
+from deadtrees_search.config import ensure_dir, get_model_cfg, load_config
 from deadtrees_search.model import encode_images, load_model
 from deadtrees_search.patches import PatchMetadata, iter_patches
 from pipeline import build_index as bi
@@ -21,6 +21,7 @@ def embed_orthophoto(
     tif_path: Path,
     orthophoto_id: str,
     cfg: dict,
+    model_cfg: dict,
     bundle,
     device_id: int,
     output_dir: Path,
@@ -40,7 +41,7 @@ def embed_orthophoto(
 
     batch_images = []
     batch_meta = []
-    batch_size = int(cfg["model"].get("batch_size", 8))
+    batch_size = int(model_cfg.get("batch_size", 8))
 
     # rough expected patch count (ignores nodata skips) and compute window/stride
     with rasterio.open(tif_path) as src:
@@ -163,6 +164,12 @@ def parse_args():
         action="store_true",
         help="Do not rebuild the FAISS index after embedding.",
     )
+    ap.add_argument(
+        "--model-id",
+        type=str,
+        default=None,
+        help="Model id from config to use (defaults to first in list).",
+    )
     return ap.parse_args()
 
 
@@ -170,8 +177,11 @@ def main():
     args = parse_args()
     cfg = load_config(args.config)
 
-    output_dir = ensure_dir(cfg["embedding_output_dir"])
-    bundle = load_model(cfg["model"], device_id=args.device_id)
+    model_cfg = get_model_cfg(cfg, args.model_id)
+    model_id = model_cfg.get("id", model_cfg.get("name", "model"))
+
+    output_dir = ensure_dir(Path(cfg["embedding_output_dir"]) / model_id)
+    bundle = load_model(model_cfg, device_id=args.device_id)
 
     data_root = Path(cfg["data_root"])
     orthos = cfg.get("orthophoto_subset") or []
@@ -201,6 +211,7 @@ def main():
             tif_path=tif_path,
             orthophoto_id=ortho_id,
             cfg=cfg,
+            model_cfg=model_cfg,
             bundle=bundle,
             device_id=args.device_id,
             output_dir=output_dir,
@@ -213,7 +224,7 @@ def main():
 
     # Rebuild index with whatever embeddings exist in the output dir
     print("[index] rebuilding FAISS index...")
-    emb_root = Path(cfg["embedding_output_dir"])
+    emb_root = Path(cfg["embedding_output_dir"]) / model_id
     ortho_ids = [Path(o).stem for o in cfg.get("orthophoto_subset") or []]
     if not ortho_ids:
         ortho_ids = sorted(
@@ -223,7 +234,7 @@ def main():
         print(f"[warn] no embeddings found in {emb_root}; index not rebuilt.")
         return
     embeddings, metadata = bi.load_embeddings(emb_root, ortho_ids)
-    index_dir = ensure_dir(cfg["index_output_dir"])
+    index_dir = ensure_dir(Path(cfg["index_output_dir"]) / model_id)
     index_path = index_dir / "index.faiss"
     metadata_path = index_dir / "metadata.csv"
     bi.build_index(embeddings, cfg["index"]["metric"], index_path)

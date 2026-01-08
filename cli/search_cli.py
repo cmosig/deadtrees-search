@@ -55,6 +55,12 @@ def parse_args():
         action="store_true",
         help="Run a single query and exit (otherwise stay in a prompt loop).",
     )
+    ap.add_argument(
+        "--model-id",
+        type=str,
+        default=None,
+        help="Model id from config to use (defaults to first).",
+    )
     return ap.parse_args()
 
 
@@ -64,7 +70,9 @@ def main():
     top_k = args.top_k or int(cfg["search"]["top_k"])
     per_orthophoto_max = int(cfg["search"].get("per_orthophoto_max", top_k))
 
-    bundle, index, metadata = load_resources(cfg, device_id=args.device_id)
+    bundle, index, metadata = load_resources(
+        cfg, device_id=args.device_id, model_id=args.model_id
+    )
 
     if args.preload_only and not args.repl and not args.query:
         print("[init] preload complete; keeping process alive. Ctrl+C to exit.")

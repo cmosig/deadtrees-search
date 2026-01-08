@@ -8,15 +8,19 @@ patch:
     nodata_threshold: 0.05 # skip if >5% nodata in patch
     epsg: EPSG:3857
     gsd_cm: 10 # target ground sampling distance (centimeters per pixel); set null to use native
-model:
-    # provider options: open_clip | hf_clip
-    provider: open_clip
-    name: ViT-H-14
-    pretrained: laion2b_s32b_b79k
-    # for provider=hf_clip (e.g., RemoteCLIP), set hf_id:
-    # hf_id: ZiyaoLi/RemoteCLIP-Huge
-    device: cuda
-    batch_size: 8
+models:
+    - id: openclip_vith14
+      provider: open_clip
+      name: ViT-H-14
+      pretrained: laion2b_s32b_b79k
+      device: cuda
+      batch_size: 8
+    # Example RemoteCLIP config (uncomment to use)
+    # - id: remoteclip_huge
+    #   provider: hf_clip
+    #   hf_id: ZiyaoLi/RemoteCLIP-Huge
+    #   device: cuda
+    #   batch_size: 4
 index:
     library: faiss
     metric: ip # use inner product with normalized vectors (cosine)

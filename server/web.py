@@ -20,15 +20,22 @@ from deadtrees_search.config import load_config
 from deadtrees_search.searcher import load_resources, search_with_resources
 
 
-def render_html(query: str, results):
+def render_html(query: str, results, models: list[str], selected_model: str):
     body = []
     body.append("<html><head><title>Orthophoto Search</title></head><body>")
     body.append("<h1>Orthophoto Search</h1>")
     body.append(
         "<form method='GET' action='/'>"
         "<input type='text' name='q' size='60' value='{q}' autofocus>"
-        "<input type='submit' value='Search'>"
-        "</form>".format(q=query.replace("'", "&apos;") if query else "")
+        "<select name='model'>"
+    )
+    for mid in models:
+        sel = " selected" if mid == selected_model else ""
+        body.append(f"<option value='{mid}'{sel}>{mid}</option>")
+    body.append(
+        "</select><input type='submit' value='Search'></form>".format(
+            q=query.replace("'", "&apos;") if query else ""
+        )
     )
 
     if query:
@@ -103,15 +110,19 @@ class SearchHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         params = parse_qs(parsed.query)
         query = params.get("q", [""])[0].strip()
+        model_id = params.get("model", [self.server.default_model])[0]
+        if model_id not in self.server.model_ids:
+            model_id = self.server.default_model
 
         results = []
         if query:
+            bundle, index, metadata = self.server.get_resources(model_id)
             results = search_with_resources(
                 query=query,
                 top_k=self.server.top_k,
-                bundle=self.server.bundle,
-                index=self.server.index,
-                metadata=self.server.metadata,
+                bundle=bundle,
+                index=index,
+                metadata=metadata,
                 per_orthophoto_max=self.server.per_ortho_max,
             )
             # attach previews for each patch row
@@ -121,7 +132,7 @@ class SearchHandler(BaseHTTPRequestHandler):
                         prow, preview_size=self.server.preview_size
                     )
 
-        html = render_html(query, results)
+        html = render_html(query, results, self.server.model_ids, model_id)
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(html)))
@@ -135,18 +146,34 @@ class SearchHandler(BaseHTTPRequestHandler):
 
 def run_server(cfg_path: str, device_id: int, host: str, port: int):
     cfg = load_config(cfg_path)
-    bundle, index, metadata = load_resources(cfg, device_id=device_id)
+    model_ids = [m.get("id") for m in (cfg.get("models") or []) if m.get("id")]
+    if not model_ids:
+        raise ValueError("No models defined in config.")
+    default_model = model_ids[0]
     top_k = int(cfg["search"]["top_k"])
     per_ortho_max = int(cfg["search"].get("per_orthophoto_max", top_k))
     preview_size = int(cfg["search"].get("preview_size", 256))
 
     server = HTTPServer((host, port), SearchHandler)
-    server.bundle = bundle
-    server.index = index
-    server.metadata = metadata
+    server.model_ids = model_ids
+    server.default_model = default_model
     server.top_k = top_k
     server.per_ortho_max = per_ortho_max
     server.preview_size = preview_size
+    server.cfg = cfg
+    server.device_id = device_id
+    server.resource_cache = {}
+
+    def get_resources(model_id: str):
+        if model_id in server.resource_cache:
+            return server.resource_cache[model_id]
+        bundle, index, metadata = load_resources(
+            cfg, device_id=device_id, model_id=model_id
+        )
+        server.resource_cache[model_id] = (bundle, index, metadata)
+        return bundle, index, metadata
+
+    server.get_resources = get_resources
 
     print(f"[server] Listening on http://{host}:{port}")
     print("[server] Press Ctrl+C to stop.")

@@ -73,13 +73,24 @@ def parse_args():
         default="configs/prototype.yaml",
         help="Path to config YAML.",
     )
+    ap.add_argument(
+        "--model-id",
+        type=str,
+        default=None,
+        help="Model id from config to use (defaults to first in list).",
+    )
     return ap.parse_args()
 
 
 def main():
     args = parse_args()
     cfg = load_config(args.config)
-    emb_root = Path(cfg["embedding_output_dir"])
+    from deadtrees_search.config import get_model_cfg
+
+    model_cfg = get_model_cfg(cfg, args.model_id)
+    model_id = model_cfg.get("id", model_cfg.get("name", "model"))
+
+    emb_root = Path(cfg["embedding_output_dir"]) / model_id
     subset = cfg.get("orthophoto_subset") or []
     ortho_ids = [Path(o).stem for o in subset]
     if not ortho_ids:
@@ -91,7 +102,7 @@ def main():
 
     embeddings, metadata = load_embeddings(emb_root, ortho_ids)
 
-    index_dir = ensure_dir(cfg["index_output_dir"])
+    index_dir = ensure_dir(Path(cfg["index_output_dir"]) / model_id)
     index_path = index_dir / "index.faiss"
     metadata_path = index_dir / "metadata.csv"
 
