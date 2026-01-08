@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import html
 import io
 import math
 import threading
@@ -24,19 +25,14 @@ def render_html(query: str, results, models: list[str], selected_model: str):
     body = []
     body.append("<html><head><title>Orthophoto Search</title></head><body>")
     body.append("<h1>Orthophoto Search</h1>")
-    body.append(
-        "<form method='GET' action='/'>"
-        "<input type='text' name='q' size='60' value='{q}' autofocus>"
-        "<select name='model'>"
-    )
+    q_val = html.escape(query or "", quote=True)
+    body.append("<form method='GET' action='/'>")
+    body.append(f"<input type='text' name='q' size='60' value='{q_val}' autofocus>")
+    body.append("<select name='model'>")
     for mid in models:
         sel = " selected" if mid == selected_model else ""
         body.append(f"<option value='{mid}'{sel}>{mid}</option>")
-    body.append(
-        "</select><input type='submit' value='Search'></form>".format(
-            q=query.replace("'", "&apos;") if query else ""
-        )
-    )
+    body.append("</select><input type='submit' value='Search'></form>")
 
     if query:
         body.append(f"<p>Query: <b>{query}</b></p>")
