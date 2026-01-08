@@ -14,6 +14,7 @@ from tqdm import tqdm
 from deadtrees_search.config import ensure_dir, load_config
 from deadtrees_search.model import load_open_clip_model
 from deadtrees_search.patches import PatchMetadata, iter_patches
+from pipeline import build_index as bi
 
 
 def embed_orthophoto(
@@ -161,6 +162,11 @@ def parse_args():
         action="store_true",
         help="Skip orthophotos that already have embeddings.npy in the output dir.",
     )
+    ap.add_argument(
+        "--no-rebuild-index",
+        action="store_true",
+        help="Do not rebuild the FAISS index after embedding.",
+    )
     return ap.parse_args()
 
 
@@ -204,6 +210,29 @@ def main():
             output_dir=output_dir,
         )
         processed += 1
+
+    if args.no_rebuild_index:
+        print("[info] skipping index rebuild (--no-rebuild-index set)")
+        return
+
+    # Rebuild index with whatever embeddings exist in the output dir
+    print("[index] rebuilding FAISS index...")
+    emb_root = Path(cfg["embedding_output_dir"])
+    ortho_ids = [Path(o).stem for o in cfg.get("orthophoto_subset") or []]
+    if not ortho_ids:
+        ortho_ids = sorted(
+            p.name for p in emb_root.iterdir() if (p / "embeddings.npy").exists()
+        )
+    if not ortho_ids:
+        print(f"[warn] no embeddings found in {emb_root}; index not rebuilt.")
+        return
+    embeddings, metadata = bi.load_embeddings(emb_root, ortho_ids)
+    index_dir = ensure_dir(cfg["index_output_dir"])
+    index_path = index_dir / "index.faiss"
+    metadata_path = index_dir / "metadata.csv"
+    bi.build_index(embeddings, cfg["index"]["metric"], index_path)
+    bi.write_metadata(metadata_path, metadata)
+    print(f"[index] done. metadata written to {metadata_path} ({len(metadata)} rows)")
 
 
 if __name__ == "__main__":

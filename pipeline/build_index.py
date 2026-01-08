@@ -80,7 +80,14 @@ def main():
     args = parse_args()
     cfg = load_config(args.config)
     emb_root = Path(cfg["embedding_output_dir"])
-    ortho_ids = [Path(o).stem for o in cfg["orthophoto_subset"]]
+    subset = cfg.get("orthophoto_subset") or []
+    ortho_ids = [Path(o).stem for o in subset]
+    if not ortho_ids:
+        ortho_ids = sorted(
+            p.name for p in emb_root.iterdir() if (p / "embeddings.npy").exists()
+        )
+    if not ortho_ids:
+        raise RuntimeError(f"No embeddings found in {emb_root}")
 
     embeddings, metadata = load_embeddings(emb_root, ortho_ids)
 
