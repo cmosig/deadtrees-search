@@ -1,0 +1,147 @@
+#!/usr/bin/env python
+from __future__ import annotations
+
+import argparse
+import csv
+from pathlib import Path
+from typing import List
+
+import numpy as np
+import torch
+
+from deadtrees_search.config import ensure_dir, load_config
+from deadtrees_search.model import load_open_clip_model
+from deadtrees_search.patches import PatchMetadata, iter_patches
+
+
+def embed_orthophoto(
+    tif_path: Path,
+    orthophoto_id: str,
+    cfg: dict,
+    bundle,
+    device_id: int,
+    output_dir: Path,
+):
+    patch_size = int(cfg["patch"]["size"])
+    stride = int(cfg["patch"]["stride"])
+    nodata_threshold = float(cfg["patch"]["nodata_threshold"])
+    epsg = cfg["patch"]["epsg"]
+
+    out_dir = output_dir / orthophoto_id
+    ensure_dir(out_dir)
+
+    embeddings: List[torch.Tensor] = []
+    metadata_rows: List[PatchMetadata] = []
+
+    batch_images = []
+    batch_meta = []
+    batch_size = int(cfg["model"].get("batch_size", 8))
+
+    for idx, (img, meta) in enumerate(
+        iter_patches(
+            tif_path,
+            orthophoto_id=orthophoto_id,
+            patch_size=patch_size,
+            stride=stride,
+            epsg=epsg,
+            nodata_threshold=nodata_threshold,
+        )
+    ):
+        meta.patch_id = f"{orthophoto_id}_{idx:06d}"
+        meta.model_id = bundle.model_id
+        batch_images.append(bundle.preprocess(img))
+        batch_meta.append(meta)
+
+        if len(batch_images) >= batch_size:
+            feats = encode_batch(bundle, batch_images)
+            embeddings.append(feats)
+            metadata_rows.extend(batch_meta)
+            batch_images, batch_meta = [], []
+
+    # flush remaining
+    if batch_images:
+        feats = encode_batch(bundle, batch_images)
+        embeddings.append(feats)
+        metadata_rows.extend(batch_meta)
+
+    if not embeddings:
+        print(f"[skip] No valid patches for {orthophoto_id}")
+        return
+
+    all_embeds = torch.cat(embeddings, dim=0).cpu().half().numpy()
+    np.save(out_dir / "embeddings.npy", all_embeds)
+    write_metadata_csv(out_dir / "metadata.csv", metadata_rows)
+    print(f"[done] {orthophoto_id}: {all_embeds.shape[0]} patches")
+
+
+def encode_batch(bundle, batch_images: List[torch.Tensor]) -> torch.Tensor:
+    imgs = torch.stack(batch_images).to(bundle.device)
+    with torch.no_grad():
+        feats = bundle.model.encode_image(imgs)
+        feats = feats / feats.norm(dim=-1, keepdim=True)
+    return feats
+
+
+def write_metadata_csv(path: Path, rows: List[PatchMetadata]) -> None:
+    fieldnames = [
+        "patch_id",
+        "orthophoto_id",
+        "x0",
+        "y0",
+        "x1",
+        "y1",
+        "epsg",
+        "model_id",
+        "file_path",
+    ]
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row.__dict__)
+
+
+def parse_args():
+    ap = argparse.ArgumentParser(description="Embed orthophoto patches.")
+    ap.add_argument(
+        "--config",
+        type=str,
+        default="configs/prototype.yaml",
+        help="Path to config YAML.",
+    )
+    ap.add_argument(
+        "--device-id",
+        type=int,
+        default=2,
+        help="CUDA device id to use (if device=cuda).",
+    )
+    return ap.parse_args()
+
+
+def main():
+    args = parse_args()
+    cfg = load_config(args.config)
+
+    output_dir = ensure_dir(cfg["embedding_output_dir"])
+    bundle = load_open_clip_model(cfg["model"], device_id=args.device_id)
+
+    orthos = cfg["orthophoto_subset"]
+    data_root = Path(cfg["data_root"])
+
+    for name in orthos:
+        tif_path = data_root / name
+        if not tif_path.exists():
+            print(f"[warn] missing file: {tif_path}")
+            continue
+        embed_orthophoto(
+            tif_path=tif_path,
+            orthophoto_id=tif_path.stem,
+            cfg=cfg,
+            bundle=bundle,
+            device_id=args.device_id,
+            output_dir=output_dir,
+        )
+
+
+if __name__ == "__main__":
+    main()
